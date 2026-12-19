@@ -102,3 +102,22 @@ def conv_relu_pool_backward(dout, cache):
     da = relu_backward(ds, relu_cache)
     dx, dw, db = conv_backward_fast(da, conv_cache)
     return dx, dw, db
+
+
+def affine_bn_relu_backward(dout, cache):
+    """
+    Backward pass for the conv-relu convenience layer.
+    """
+    affine_cache, bn_cache, relu_cache = cache
+    da = relu_backward(dout, relu_cache)
+    dy, dgamma, dbeta = batchnorm_backward(da, bn_cache)
+    dx, dw, db = affine_backward(dy, affine_cache)
+    return dx, dw, db, dgamma, dbeta
+
+
+def affine_bn_relu_forward(x, w, b, gamma, beta, bn_param):
+    a, affine_cache = affine_forward(x, w, b)
+    an, bn_cache = batchnorm_forward(a, gamma, beta, bn_param)
+    out, relu_cache = relu_forward(an)
+    cache = (affine_cache, bn_cache, relu_cache)
+    return out, cache

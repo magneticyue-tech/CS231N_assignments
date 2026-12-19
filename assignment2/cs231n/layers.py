@@ -123,20 +123,20 @@ def softmax_loss(x, y):
     ###########################################################################
     # TODO: Copy over your solution from Assignment 1.                        #
     ###########################################################################
+    # Initialize the loss and gradient to zero.
     loss = 0.0
-    dW = np.zeros_like(W)
+    dx = np.zeros_like(x)
     
-    scores = x
-    scores -= np.max(scores, axis=1, keepdims=True)  # for numerical stability
+    scores = x - np.max(x, axis=1, keepdims=True)  # for numerical stability
     p = np.exp(scores)
     p /= p.sum(axis=1, keepdims=True)  # normalize
     logp = np.log(p)
     loss -= logp[np.arange(x.shape[0]), y].sum()  # negative log probability is the loss
     loss = loss / x.shape[0]
-
+    
     # compute the gradient
-    # p[np.arange(x.shape[0]), y] -= 1  # subtract 1 for the correct class
-    # dW = x.T.dot(p) / x.shape[0]  # gradient without regularization
+    p[np.arange(x.shape[0]), y] -= 1  # subtract 1 for the correct class
+    dx = p / x.shape[0]  # gradient update
     
     ###########################################################################
     #                             END OF YOUR CODE                            #
@@ -212,7 +212,25 @@ def batchnorm_forward(x, gamma, beta, bn_param):
         # Referencing the original paper (https://arxiv.org/abs/1502.03167)   #
         # might prove to be helpful.                                          #
         #######################################################################
-        pass
+        # Step 1: Calculate mean
+        sample_mean = np.mean(x, axis=0)
+        # Step 2: Subtract mean vector of every trainings example
+        x_centered = x - sample_mean
+        # Step 3: Calculate variance
+        sample_var = np.var(x, axis=0)
+        # Step 4: Add eps for numerical stability, then sqrt
+        stddev = np.sqrt(sample_var + eps)
+        # Step 5: Invert stddev
+        inv_stddev = 1.0 / stddev
+        # Step 6: Normalize
+        x_normalized = x_centered * inv_stddev
+        # Step 7: Scale and shift
+        out = gamma * x_normalized + beta
+        # Store intermediate results needed for backward pass in cache
+        cache = (x_normalized, gamma, x_centered, inv_stddev, out)
+        # Update running mean and variance 
+        running_mean = momentum * running_mean + (1 - momentum) * sample_mean
+        running_var = momentum * running_var + (1 - momentum) * sample_var
         #######################################################################
         #                           END OF YOUR CODE                          #
         #######################################################################
@@ -223,7 +241,8 @@ def batchnorm_forward(x, gamma, beta, bn_param):
         # then scale and shift the normalized data using gamma and beta.      #
         # Store the result in the out variable.                               #
         #######################################################################
-        pass
+        x_hat = (x - running_mean) / np.sqrt(running_var + eps)
+        out = gamma * x_hat + beta
         #######################################################################
         #                          END OF YOUR CODE                           #
         #######################################################################
@@ -260,7 +279,14 @@ def batchnorm_backward(dout, cache):
     # Referencing the original paper (https://arxiv.org/abs/1502.03167)       #
     # might prove to be helpful.                                              #
     ###########################################################################
-
+    x_normalized, gamma, x_centered, inv_stddev, out = cache
+    N = x_centered.shape[0]
+    dx_normalized = dout * gamma
+    dx = inv_stddev * (dx_normalized 
+                       - np.sum(dx_normalized, axis = 0) / N 
+                       - x_normalized * np.sum(dx_normalized * x_normalized, axis = 0) / N)
+    dgamma = np.sum(dout * x_normalized, axis = 0)
+    dbeta = np.sum(dout, axis = 0)
     ###########################################################################
     #                             END OF YOUR CODE                            #
     ###########################################################################
@@ -290,7 +316,12 @@ def batchnorm_backward_alt(dout, cache):
     # should be able to compute gradients with respect to the inputs in a     #
     # single statement; our implementation fits on a single 80-character line.#
     ###########################################################################
-
+    x_normalized, gamma, x_centered, inv_stddev, out = cache
+    dfwd = dout * gamma
+    N = x_centered.shape[0]
+    dx = inv_stddev * (dfwd - np.mean(dfwd, axis=0) - x_normalized * np.mean(x_normalized * dfwd, axis=0))
+    dgamma = np.sum(dout * x_normalized, axis = 0)
+    dbeta = np.sum(dout, axis = 0)
     ###########################################################################
     #                             END OF YOUR CODE                            #
     ###########################################################################

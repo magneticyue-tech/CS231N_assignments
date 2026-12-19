@@ -72,7 +72,13 @@ class FullyConnectedNet(object):
         # beta2, etc. Scale parameters should be initialized to ones and shift     #
         # parameters should be initialized to zeros.                               #
         ############################################################################
-
+        dims = [input_dim] + hidden_dims + [num_classes]
+        for i in range(self.num_layers):
+            self.params[f"W{i+1}"] = weight_scale * np.random.randn(dims[i], dims[i+1])
+            self.params[f"b{i+1}"] = np.zeros(dims[i+1])
+            if self.normalization is not None and i < self.num_layers - 1:
+                self.params[f"gamma{i+1}"] = np.ones(dims[i+1])
+                self.params[f"beta{i+1}"] = np.zeros(dims[i+1])
         ############################################################################
         #                             END OF YOUR CODE                             #
         ############################################################################
@@ -142,7 +148,20 @@ class FullyConnectedNet(object):
         # self.bn_params[1] to the forward pass for the second batch normalization #
         # layer, etc.                                                              #
         ############################################################################
-
+        out = X
+        caches = {}
+        for i in range(self.num_layers - 1):
+            if self.normalization == "batchnorm":
+                out, caches[i+1] = affine_bn_relu_forward(out, 
+                                               self.params[f"W{i+1}"],
+                                               self.params[f"b{i+1}"],
+                                               self.params[f"gamma{i+1}"], 
+                                               self.params[f"beta{i+1}"], 
+                                               self.bn_params[i], )
+            else :
+                y, c_affine = affine_forward(out, self.params[f'W{i+1}'], self.params[f'b{i+1}'])
+                out, caches[i+1] = relu_forward(y)
+        scores, c_last = affine_forward(out, self.params[f'W{self.num_layers}'], self.params[f'b{self.num_layers}'])
         ############################################################################
         #                             END OF YOUR CODE                             #
         ############################################################################
@@ -165,7 +184,26 @@ class FullyConnectedNet(object):
         # automated tests, make sure that your L2 regularization includes a factor #
         # of 0.5 to simplify the expression for the gradient.                      #
         ############################################################################
+        loss, dout = softmax_loss(scores, y)
+        loss += 0.5 * self.reg * sum(np.sum(self.params[f'W{i+1}'] ** 2) for i in range(self.num_layers))
+        
+        dout, dw_L, db_L = affine_backward(dout, c_last)
+        grads[f'W{self.num_layers}'] = dw_L + self.reg * self.params[f'W{self.num_layers}']
+        grads[f'b{self.num_layers}'] = db_L
 
+        if self.normalization == "batchnorm":
+            for i in range(self.num_layers - 1, 0, -1):
+                dout, dw_L, db_L, dgamma, dbeta = affine_bn_relu_backward(dout, caches[i])
+                grads[f'W{i}'] = dw_L + self.reg * self.params[f'W{i}']
+                grads[f'b{i}'] = db_L
+                grads[f'gamma{i}'] = dgamma
+                grads[f'beta{i}'] = dbeta
+        else:
+            for i in range(self.num_layers - 1, 0, -1):
+                dout, dw_L, db_L = affine_relu_backward(dout, caches[i])
+                grads[f'W{i}'] = dw_L + self.reg * self.params[f'W{i}']
+                grads[f'b{i}'] = db_L
+        
         ############################################################################
         #                             END OF YOUR CODE                             #
         ############################################################################
